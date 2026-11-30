@@ -73,6 +73,9 @@ val dry_run : [ `Dry_run of bool ] Term.t
 val draft : [ `Draft of bool ] Term.t
 (** A [--draft] option to produce a draft release. *)
 
+val skip_pr : [ `Skip_pr of bool ] Term.t
+(** A [--skip-pr] option to avoid opening a pull request. *)
+
 val prerelease : [ `Prerelease of bool ] Term.t
 (** A [--prerelease] option to mark a release as [prerelease]. *)
 
@@ -101,7 +104,7 @@ val remote_repo :
 (** A [--remote-repo] option to define the location of the remote fork of
     opam-repository. *)
 
-val opam_repo : [ `Opam_repo of (string * string) option ] Term.t
+val opam_repo : [ `Opam_repo of Dune_release.Opam_repo.t option ] Term.t
 (** A [--opam-repo] option to define the Github opam-repository to which
     packages should be released. *)
 

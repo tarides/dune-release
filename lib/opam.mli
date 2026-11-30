@@ -28,7 +28,7 @@ val prepare :
   ?msg:string ->
   local_repo:Fpath.t ->
   remote_repo:string ->
-  opam_repo:string * string ->
+  opam_repo:string ->
   version:Version.t ->
   tag:Vcs.Tag.t ->
   project_name:string option ->

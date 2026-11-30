@@ -111,6 +111,7 @@ let curl_upload_archive ~token ~dry_run ~yes ~tag archive user repo release_id =
 
 let open_pr ~token ~dry_run ~title ~fork_owner ~branch ~opam_repo ~draft body
     pkg =
+  Opam_repo.base_and_repo opam_repo >>= fun opam_repo ->
   let curl_t =
     Github_v3_api.Pull_request.Request.open_ ~title ~fork_owner ~branch ~body
       ~opam_repo ~draft
@@ -141,7 +142,8 @@ let undraft_release ~token ~dry_run ~owner ~repo ~release_id ~name =
   run_with_auth ~dry_run ~default_body curl_t
   >>= Github_v3_api.Release.Response.browser_download_url ~name
 
-let undraft_pr ~token ~dry_run ~opam_repo:(user, repo) ~pr_id =
+let undraft_pr ~token ~dry_run ~opam_repo ~pr_id =
+  Opam_repo.base_and_repo opam_repo >>= fun (user, repo) ->
   (match int_of_string_opt pr_id with
     | Some id -> Ok id
     | None -> R.error_msgf "Invalid Github PR number: %s" pr_id)

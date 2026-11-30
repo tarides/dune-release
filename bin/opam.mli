@@ -43,7 +43,7 @@ val pkg :
 val submit :
   ?local_repo:Fpath.t Dune_release.Config.Cli.t ->
   ?remote_repo:string Dune_release.Config.Cli.t ->
-  ?opam_repo:string * string ->
+  ?opam_repo:Dune_release.Opam_repo.t ->
   ?user:string ->
   ?token:string Dune_release.Config.Cli.t ->
   dry_run:bool ->
@@ -52,12 +52,13 @@ val submit :
   no_auto_open:bool Dune_release.Config.Cli.t ->
   yes:bool ->
   draft:bool ->
+  open_pr:bool ->
   unit ->
   (int, Bos_setup.R.msg) result
 (** [submit ?distrib_uri ?local_repo ?remote_repo ?opam_repo ?user ~dry_run
-     ~pkgs ~pkg_names ~no_auto_open ~yes ~draft ()] opens a pull request on the
-    opam repository for the packages [pkgs]. Returns the exit code (0 for
-    success, 1 for failure) or error messages. *)
+     ~pkgs ~pkg_names ~no_auto_open ~yes ~draft ~open_pr ()] opens a pull
+    request on the opam repository for the packages [pkgs]. Returns the exit
+    code (0 for success, 1 for failure) or error messages. *)
 
 val field :
   pkgs:Dune_release.Pkg.t list ->

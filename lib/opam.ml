@@ -97,18 +97,14 @@ let prepare ~dry_run ?msg ~local_repo ~remote_repo ~opam_repo ~version ~tag
   let git_for_repo r = Cmd.of_list (Cmd.to_list @@ Vcs.cmd r) in
   Vcs.get () >>= fun repo ->
   let git = git_for_repo repo in
-  let upstream =
-    let user, repo = opam_repo in
-    Printf.sprintf "https://github.com/%s/%s.git" user repo
-  in
   let remote_branch = "master" in
   let pkg = match project_name with Some n -> n | None -> shortest names in
   let branch = Fmt.str "release-%s-%a" pkg Vcs.Tag.pp tag in
   let prepare_repo () =
     App_log.status (fun l ->
-        l "Fetching %a" Text.Pp.url (upstream ^ "#" ^ remote_branch));
+        l "Fetching %a" Text.Pp.url (opam_repo ^ "#" ^ remote_branch));
     Vcs.run_git_quiet repo ~dry_run ~force:true
-      Cmd.(v "fetch" % upstream % remote_branch)
+      Cmd.(v "fetch" % opam_repo % remote_branch)
     >>= fun () ->
     Vcs.run_git_string repo ~dry_run ~force:true ~default:(Sos.out D.fetch_head)
       Cmd.(v "rev-parse" % "FETCH_HEAD")

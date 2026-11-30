@@ -5,10 +5,6 @@ let get_pkg_dir pkg =
   Pkg.build_dir pkg >>= fun bdir ->
   Pkg.distrib_opam_path pkg >>= fun fname -> Ok Fpath.(bdir // fname)
 
-let pp_opam_repo fmt opam_repo =
-  let user, repo = opam_repo in
-  Format.fprintf fmt "%s/%s" user repo
-
 let update_opam_file ~dry_run ~url pkg =
   get_pkg_dir pkg >>= fun dir ->
   Pkg.opam pkg >>= fun opam_f ->
@@ -53,9 +49,7 @@ let undraft ?opam ?distrib_file ?opam_repo ?token ?local_repo:local
   Pkg.tag pkg >>= fun tag ->
   let pkg_names = match pkg_names with Some x -> x | None -> [] in
   let pkg_names = pkg_name :: pkg_names in
-  let opam_repo =
-    match opam_repo with None -> ("ocaml", "opam-repository") | Some r -> r
-  in
+  let opam_repo = Option.value ~default:Opam_repo.default opam_repo in
   Pkg.infer_github_repo pkg >>= fun { owner; repo } ->
   Config.Draft_release.get ~dry_run ~build_dir ~name:pkg_name ~version
   >>= fun release_id ->
@@ -77,7 +71,7 @@ let undraft ?opam ?distrib_file ?opam_repo ?token ?local_repo:local
         pkg_name Text.Pp.version version pr_id);
   update_opam_file ~dry_run ~url pkg >>= fun () ->
   App_log.status (fun l ->
-      l "Preparing pull request #%s to %a" pr_id pp_opam_repo opam_repo);
+      l "Preparing pull request #%s to %a" pr_id Opam_repo.pp opam_repo);
   let branch = Fmt.str "release-%s-%a" pkg_name Vcs.Tag.pp tag in
   Vcs.get () >>= fun vcs ->
   let prepare_packages ~build_dir =
@@ -97,10 +91,7 @@ let undraft ?opam ?distrib_file ?opam_repo ?token ?local_repo:local
   let build_dir = Fpath.(cwd / "_build") in
   Sos.with_dir ~dry_run opam_repo_fork.local
     (fun () ->
-      let upstream =
-        let user, repo = opam_repo in
-        Printf.sprintf "https://github.com/%s/%s.git" user repo
-      in
+      let upstream = Opam_repo.git_remote opam_repo in
       let remote_branch = "master" in
       App_log.status (fun l ->
           l "Fetching %a" Text.Pp.url (upstream ^ "#" ^ remote_branch));
