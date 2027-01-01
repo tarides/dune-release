@@ -1,3 +1,12 @@
+## Unreleased
+
+### Added
+
+- Add `--skip-pr` flag to `dune-release opam submit` to prepare a PR but skip
+  sending it to GitHub (#545, @Leonidas-from-XIV)
+- `--opam-repo` can now take a local path in addition to a `base/repo` string.
+  (#545, @Leonidas-from-XIV)
+
 ## 2.3.0 (6/11/2026)
 
 ### Added

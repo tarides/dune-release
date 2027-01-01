@@ -46,7 +46,7 @@ val open_pr :
   title:string ->
   fork_owner:string ->
   branch:Vcs.commit_ish ->
-  opam_repo:string * string ->
+  opam_repo:Opam_repo.t ->
   draft:bool ->
   string ->
   Pkg.t ->
@@ -55,7 +55,7 @@ val open_pr :
 val undraft_pr :
   token:string ->
   dry_run:bool ->
-  opam_repo:string * string ->
+  opam_repo:Opam_repo.t ->
   pr_id:string ->
   (string, R.msg) result
 (** [undraft_pr] updates an existing pull request to undraft it and returns the

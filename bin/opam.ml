@@ -106,10 +106,6 @@ let rec list_map f = function
       f h >>= fun h ->
       list_map f t >>= fun t -> Ok (h :: t)
 
-let pp_opam_repo fmt opam_repo =
-  let user, repo = opam_repo in
-  Format.fprintf fmt "%s/%s" user repo
-
 let open_pr ~dry_run ~changes ~remote_repo ~fork_owner ~branch ~token ~title
     ~opam_repo ~auto_open ~yes ~draft pkg =
   Pkg.opam_descr pkg >>= fun (syn, _) ->
@@ -124,14 +120,14 @@ let open_pr ~dry_run ~changes ~remote_repo ~fork_owner ~branch ~token ~title
   Prompt.(
     confirm_or_abort ~yes
       ~question:(fun l ->
-        l "Open %a to %a?" Text.Pp.maybe_draft (draft, "PR") pp_opam_repo
+        l "Open %a to %a?" Text.Pp.maybe_draft (draft, "PR") Opam_repo.pp
           opam_repo)
       ~default_answer:Yes)
   >>= fun () ->
   App_log.status (fun l ->
       l "Opening %a to merge branch %a of %a into %a" Text.Pp.maybe_draft
         (draft, "pull request") Text.Pp.commit branch Text.Pp.url remote_repo
-        pp_opam_repo opam_repo);
+        Opam_repo.pp opam_repo);
   Github.open_pr ~token ~dry_run ~title ~fork_owner ~branch ~opam_repo ~draft
     msg pkg
   >>= function
@@ -155,20 +151,17 @@ let open_pr ~dry_run ~changes ~remote_repo ~fork_owner ~branch ~token ~title
          ignore (Sos.run_quiet ~dry_run Cmd.(v opener % url)));
       Ok 0
 
-(** Get the value from the [user] config, if it is unset try to parse it from
-    the [remote_repo]. *)
+(** Get the value from the [remote_repo]. *)
 let get_fork_owner ~remote_repo =
   match Github_repo.from_uri remote_repo with
   | Some repo -> Ok repo.owner
   | None ->
       R.error_msgf
         "The owner of the opam-repository fork on Github is needed but \
-         couldn't be parsed from the remote fork.\n\
-         Please configure your Github user name with `dune-release config set \
-         user <owner>` or providing it via the\n\
-        \             `--user` option."
+         couldn't be parsed from the remote fork."
 
 let submit ~token ~dry_run ~yes ~opam_repo ~pkgs_to_submit
+    ~open_pr:should_open_pr
     {
       Config.Opam_repo_fork.local = local_repo;
       remote = remote_repo;
@@ -212,19 +205,23 @@ let submit ~token ~dry_run ~yes ~opam_repo ~pkgs_to_submit
     | Some { owner; repo } -> Text.rewrite_github_refs ~user:owner ~repo changes
     | None -> changes
   in
-  let* fork_owner =
-    Bos_setup.R.of_option fork_owner ~none:(fun () ->
-        get_fork_owner ~remote_repo)
-  in
-  let msg = strf "%s\n\n%s\n" title changes in
   App_log.status (fun l ->
       l "Preparing %a to %a" Text.Pp.maybe_draft (draft, "pull request")
-        pp_opam_repo opam_repo);
-  Opam.prepare ~dry_run ~msg ~local_repo ~remote_repo ~opam_repo ~version ~tag
-    ~project_name names
+        Opam_repo.pp opam_repo);
+  let msg = strf "%s\n\n%s\n" title changes in
+  Opam.prepare ~dry_run ~msg ~local_repo ~remote_repo
+    ~opam_repo:(Opam_repo.git_remote opam_repo)
+    ~version ~tag ~project_name names
   >>= fun branch ->
-  open_pr ~dry_run ~changes ~remote_repo ~fork_owner ~branch ~token ~title
-    ~opam_repo ~auto_open ~yes ~draft pkg
+  match should_open_pr with
+  | false -> Ok 0
+  | true ->
+      let* fork_owner =
+        Bos_setup.R.of_option fork_owner ~none:(fun () ->
+            get_fork_owner ~remote_repo)
+      in
+      open_pr ~dry_run ~changes ~remote_repo ~fork_owner ~branch ~token ~title
+        ~opam_repo ~auto_open ~yes ~draft pkg
 
 let field pkgs field =
   match field with
@@ -283,19 +280,20 @@ let report_user_option_use user =
   | Some _ -> App_log.unhappy (fun l -> l "%s" Deprecate.Config_user.option_use)
 
 let submit ?local_repo:local ?remote_repo:remote ?opam_repo ?user ?token
-    ~dry_run ~pkgs ~pkg_names ~no_auto_open ~yes ~draft () =
-  let opam_repo =
-    match opam_repo with None -> ("ocaml", "opam-repository") | Some r -> r
-  in
+    ~dry_run ~pkgs ~pkg_names ~no_auto_open ~yes ~draft ~open_pr () =
+  let opam_repo = Option.value ~default:Opam_repo.default opam_repo in
   report_user_option_use user;
   Config.token ~token ~dry_run () >>= fun token ->
   Config.opam_repo_fork ~pkgs ~user:None ~local ~remote ()
   >>= fun remote_config ->
   Config.auto_open ~no_auto_open >>= fun auto_open ->
-  App_log.status (fun m ->
-      m "Submitting %a" Fmt.(list ~sep:sp Text.Pp.name) pkg_names);
+  let pp_pkg_names fmt = function
+    | [] -> Fmt.nop fmt ()
+    | pkg_names -> Fmt.(sp ++ list ~sep:sp Text.Pp.name) fmt pkg_names
+  in
+  App_log.status (fun m -> m "Submitting%a" pp_pkg_names pkg_names);
   submit ~token ~dry_run ~yes ~opam_repo ~pkgs_to_submit:pkg_names remote_config
-    pkgs auto_open ~draft
+    pkgs auto_open ~draft ~open_pr
 
 let field ~pkgs ~field_name = field pkgs field_name
 
@@ -306,7 +304,7 @@ let opam_cli () (`Dry_run dry_run) (`Build_dir build_dir)
     (`Package_version version) (`Pkg_descr pkg_descr) (`Readme readme)
     (`Change_log change_log) (`Publish_msg publish_msg) (`Action action)
     (`Field_name field_name) (`No_auto_open no_auto_open) (`Yes yes)
-    (`Token token) (`Draft draft) =
+    (`Token token) (`Draft draft) (`Skip_pr skip_pr) =
   get_pkgs ?build_dir ?opam ?distrib_file ?pkg_descr ?readme ?change_log
     ?publish_msg ~dry_run ~keep_v ~tag ~pkg_names ~version ()
   >>= (fun pkgs ->
@@ -315,7 +313,7 @@ let opam_cli () (`Dry_run dry_run) (`Build_dir build_dir)
   | `Pkg -> pkg ~dry_run ?distrib_uri ~pkgs ()
   | `Submit ->
       submit ?local_repo ?remote_repo ?opam_repo ?user ?token ~dry_run ~pkgs
-        ~pkg_names ~no_auto_open ~yes ~draft ()
+        ~pkg_names ~no_auto_open ~yes ~draft ~open_pr:(not skip_pr) ()
   | `Field -> field ~pkgs ~field_name)
   |> Cli.handle_error
 
@@ -402,7 +400,7 @@ let term =
     $ Cli.dist_uri $ Cli.dist_file $ Cli.dist_tag $ Cli.pkg_names
     $ Cli.pkg_version $ pkg_descr $ Cli.readme $ Cli.change_log
     $ Cli.publish_msg $ action $ field_arg $ Cli.no_auto_open $ Cli.yes
-    $ Cli.token $ Cli.draft)
+    $ Cli.token $ Cli.draft $ Cli.skip_pr)
 
 let cmd = Cmd.v info term
 

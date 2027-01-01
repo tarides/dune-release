@@ -87,11 +87,11 @@ let run_git ~dry_run ?force ~default r args out =
       Sos.cmd_error git (Some (response.err_msg ^ hint)) response.status
   | _ -> Sos.cmd_error git (Some response.err_msg) response.status
 
-let run_git_quiet ~dry_run ?force r args =
-  run_git ~dry_run ?force ~default:Default.unit r args OS.Cmd.out_null
+let run_git_quiet ~dry_run ?force repo args =
+  run_git ~dry_run ?force ~default:Default.unit repo args OS.Cmd.out_null
 
-let run_git_string ~dry_run ?force ~default r args =
-  run_git ~dry_run ?force ~default r args OS.Cmd.out_string
+let run_git_string ~dry_run ?force ~default repo args =
+  run_git ~dry_run ?force ~default repo args OS.Cmd.out_string
 
 let git_is_dirty r =
   let status_cmd = Cmd.(cmd r %% git_work_tree r % "status" % "--porcelain") in

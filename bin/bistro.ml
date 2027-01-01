@@ -28,7 +28,7 @@ let bistro () (`Dry_run dry_run) (`Package_names pkg_names)
       Opam.get_pkgs ~dry_run ~keep_v ~tag ~pkg_names ~version () >>= fun pkgs ->
       Opam.pkg ~dry_run ~pkgs () >! fun () ->
       Opam.submit ~token ~dry_run ~pkgs ~pkg_names ~no_auto_open ~yes:false
-        ~draft () ?local_repo ?remote_repo ?opam_repo )
+        ~draft ~open_pr:true () ?local_repo ?remote_repo ?opam_repo )
 
 (* Command line interface *)
 

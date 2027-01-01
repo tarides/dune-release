@@ -185,6 +185,10 @@ let draft =
   in
   named (fun x -> `Draft x) Arg.(value & flag & info [ "draft" ] ~doc)
 
+let skip_pr =
+  let doc = "Skip opening the pull request when submitting." in
+  named (fun x -> `Skip_pr x) Arg.(value & flag & info [ "skip-pr" ] ~doc)
+
 let prerelease =
   let doc =
     "Produce a release that is marked as prerelease on the Github release."
@@ -242,19 +246,37 @@ let dev_repo =
   in
   named (fun x -> `Dev_repo x) arg
 
+let gh_user_repo_or_uri =
+  let parser s =
+    match Github_repo.from_uri s with
+    | Some gh -> Ok (Opam_repo.Github gh)
+    | None -> (
+        let p = Fpath.v s in
+        match OS.Dir.exists p with
+        | Error (`Msg m) -> Error m
+        | Ok true -> Ok (Local p)
+        | Ok false -> (
+            match String.cut ~sep:"/" s with
+            | None -> Error "Need to separate repo owner and repo with a '/'"
+            | Some ("", _) -> Error "No repository owner detected"
+            | Some (_, "") -> Error "No repository detected"
+            | Some (owner, repo) -> Ok (Github { owner; repo })))
+  in
+  let pp = Opam_repo.pp in
+  Arg.Conv.make ~docv:"GH_USER_REPO_OR_URI" ~parser ~pp ()
+
 let opam_repo =
   let doc =
     "The Github opam-repository to which packages should be released. Use this \
      to release to a custom repo. Useful for testing purposes."
   in
-  let docv = "GITHUB_USER_OR_ORG/REPO_NAME" in
   let env = Cmd.Env.info "DUNE_RELEASE_OPAM_REPO" in
   named
     (fun x -> `Opam_repo x)
     Arg.(
       value
-      & opt (some (pair ~sep:'/' string string)) None
-      & info ~env [ "opam-repo" ] ~doc ~docv)
+      & opt (some gh_user_repo_or_uri) None
+      & info ~env [ "opam-repo" ] ~doc)
 
 let skip_lint =
   let doc = "Do not lint the archive distribution." in
